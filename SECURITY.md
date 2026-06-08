@@ -1,0 +1,1 @@
+Security hardening implemented for juninmd/apigee-auth-jwt
