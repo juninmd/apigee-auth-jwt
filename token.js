@@ -72,7 +72,7 @@ async function requestToken(host, clientId, clientSecret, key) {
   });
 
   const config = {
-    baseURL: host,
+    baseURL: host.trim(),
     url: '/oauth/jwt/client_credential/accesstoken',
     method: 'post',
     timeout: REQUEST_TIMEOUT_MS,

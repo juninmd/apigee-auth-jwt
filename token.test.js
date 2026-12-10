@@ -65,6 +65,16 @@ describe('getToken', () => {
     expect(cache.get(cacheKey(host, clientId, clientSecret))).toBeUndefined();
   });
 
+  it('should request the token from the trimmed host the validation accepted', async () => {
+    // validateHost trims its input; the request must use the same value, or
+    // the URL join produces 'https://example.com /oauth/...' and fails to parse.
+    axios.request.mockResolvedValue({ data: { access_token: 'trimmed', expires_in: 3600 } });
+
+    await getToken(`  ${host} `, clientId, clientSecret);
+
+    expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ baseURL: host }));
+  });
+
   it('should not reuse a cached token for different credentials or another host', async () => {
     cache.set(cacheKey(host, clientId, clientSecret), 'token-a');
     axios.request.mockResolvedValue({ data: { access_token: 'token-b', expires_in: 3600 } });
