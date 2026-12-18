@@ -60,7 +60,7 @@ async function getToken(host, clientId, clientSecret) {
 }
 
 async function requestToken(host, clientId, clientSecret, key) {
-  if (!tokenRateLimiter.tryConsume(host)) {
+  if (!tokenRateLimiter.tryConsume(host.trim())) {
     const error = new Error('Too many token requests. Please retry later.');
     error.statusCode = 429;
     throw error;

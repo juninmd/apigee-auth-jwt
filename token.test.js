@@ -75,6 +75,19 @@ describe('getToken', () => {
     expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ baseURL: host }));
   });
 
+  it('should share the per-host rate limit across whitespace variants of the host', async () => {
+    getToken.tokenRateLimiter.reset();
+    axios.request.mockRejectedValue(new Error('boom'));
+
+    for (let i = 0; i < 10; i += 1) {
+      await expect(getToken(host, clientId, clientSecret)).rejects.toThrow('boom');
+    }
+    await expect(getToken(`  ${host}  `, clientId, clientSecret))
+      .rejects.toMatchObject({ statusCode: 429 });
+    expect(axios.request).toHaveBeenCalledTimes(10);
+    getToken.tokenRateLimiter.reset();
+  });
+
   it('should not reuse a cached token for different credentials or another host', async () => {
     cache.set(cacheKey(host, clientId, clientSecret), 'token-a');
     axios.request.mockResolvedValue({ data: { access_token: 'token-b', expires_in: 3600 } });
