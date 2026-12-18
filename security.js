@@ -45,6 +45,40 @@ function isPrivateIPv4(ip) {
     (a === 192 && b === 168);
 }
 
+function splitIPv6Part(part) {
+  if (!part) return [];
+  const groups = part.split(':');
+  if (!groups[groups.length - 1].includes('.')) return groups;
+  const v4 = groups.pop().split('.').map(Number);
+  if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  groups.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16));
+  return groups;
+}
+
+function parseIPv6(host) {
+  const halves = host.split('::');
+  if (halves.length > 2) return null;
+  const head = splitIPv6Part(halves[0]);
+  const tail = halves.length === 2 ? splitIPv6Part(halves[1]) : [];
+  if (!head || !tail) return null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  const groups = [...head, ...Array(missing).fill('0'), ...tail].map((g) => parseInt(g, 16));
+  return groups.some((g) => Number.isNaN(g)) ? null : groups;
+}
+
+function embeddedIPv4(groups) {
+  const zero = (start, end) => groups.slice(start, end).every((n) => n === 0);
+  const mapped = zero(0, 5) && groups[5] === 0xffff;
+  const compatible = zero(0, 6);
+  const translated = zero(0, 4) && groups[4] === 0xffff && groups[5] === 0;
+  const nat64 = groups[0] === 0x64 && groups[1] === 0xff9b && zero(2, 6);
+  if (!mapped && !compatible && !translated && !nat64) return null;
+  const high = groups[6];
+  const low = groups[7];
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+}
+
 function isInternalAddress(hostname) {
   if (typeof hostname !== 'string' || hostname.length === 0) {
     return false;
@@ -54,29 +88,26 @@ function isInternalAddress(hostname) {
     return true;
   }
 
-  const v4mapped = host.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (v4mapped) {
-    return isPrivateIPv4(v4mapped[1]);
-  }
-  // WHATWG URL normalizes [::ffff:127.0.0.1] to ::ffff:7f00:1, so the hex form is what reaches us.
-  const v4mappedHex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (v4mappedHex) {
-    const high = parseInt(v4mappedHex[1], 16);
-    const low = parseInt(v4mappedHex[2], 16);
-    return isPrivateIPv4(`${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`);
-  }
-
   const version = net.isIP(host);
   if (version === 4) {
     return isPrivateIPv4(host);
   }
   if (version === 6) {
-    if (host === '::' || host === '::1') {
+    const groups = parseIPv6(host);
+    if (!groups) {
+      return false;
+    }
+    const loopback = groups.slice(0, 7).every((n) => n === 0) && (groups[7] === 0 || groups[7] === 1);
+    if (loopback) {
       return true;
     }
-    const first = parseInt(host.split(':')[0] || '0', 16);
+    const first = groups[0];
     // fc00::/7 (unique local) and fe80::/10 (link-local)
-    return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+    if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80) {
+      return true;
+    }
+    const ipv4 = embeddedIPv4(groups);
+    return ipv4 !== null && isPrivateIPv4(ipv4);
   }
   return false;
 }

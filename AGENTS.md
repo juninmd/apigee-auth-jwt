@@ -4,7 +4,7 @@
 
 ## Stack
 - Node.js >= 18 (CommonJS entry, `index.js`), axios, node-cache, qs
-- Tests: Jest 30 with ts-jest and TypeScript types in devDependencies
+- Tests: Jest 30 and TypeScript types in devDependencies
 - Published to npm as `apigee-auth-jwt`; `files` in `package.json` limits the package to the runtime modules
 
 ## Commands
@@ -23,7 +23,7 @@
 - `.trivyignore`: CVE baseline for the SAST gate
 
 ## Conventions
-- Keep each file at or under 180 lines. Current maximum: `security.js` at 143.
+- Keep each file at or under 180 lines. Current maximum: `security.js` at 174.
 - Aim for 80% test coverage. The Jest config does not enforce a threshold, so check the `--coverage` report yourself.
 - Validate host and credentials before any network call.
 - Do not add features beyond the current need.

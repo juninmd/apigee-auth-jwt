@@ -21,6 +21,9 @@ describe('isInternalAddress', () => {
     'http://[::ffff:127.0.0.1]/',
     'http://[::ffff:10.0.0.1]/',
     'http://[::ffff:169.254.169.254]/',
+    'http://[::127.0.0.1]/',
+    'http://[::ffff:0:127.0.0.1]/',
+    'http://[64:ff9b::127.0.0.1]/',
   ])('flags %s as internal', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(true);
   });
@@ -32,8 +35,19 @@ describe('isInternalAddress', () => {
     'http://[2001:4860:4860::8888]/',
     'http://[fec0::1]/',
     'http://[::ffff:8.8.8.8]/',
+    'http://[64:ff9b::8.8.8.8]/',
   ])('allows %s', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(false);
+  });
+});
+
+describe('isInternalAddress dotted forms', () => {
+  it.each(['::ffff:127.0.0.1', '::127.0.0.1', '64:ff9b::10.0.0.1'])('flags %s', (host) => {
+    expect(isInternalAddress(host)).toBe(true);
+  });
+
+  it.each(['::ffff:8.8.8.8', '64:ff9b::8.8.8.8'])('allows %s', (host) => {
+    expect(isInternalAddress(host)).toBe(false);
   });
 });
 
