@@ -6,7 +6,7 @@
 
 **Fetches an Apigee OAuth access token with the client-credentials grant, keeps it in memory and reuses it until it is about to expire.**
 
-A small Node.js helper with two entry points: `getToken()` returns the token string, and `axiosAuth()` returns an axios instance that already sends `Authorization: Bearer <token>`. The token stays in process memory, and repeat calls hit the cache instead of the token endpoint.
+A small Node.js helper with two entry points: `getToken()` returns the token string, and `axiosAuth()` returns an axios instance that already sends `Authorization: Bearer <token>`. Tokens are cached in process memory per host and credential pair, so repeat calls hit the cache instead of the token endpoint.
 
 [![npm version](https://img.shields.io/npm/v/apigee-auth-jwt.svg)](https://www.npmjs.com/package/apigee-auth-jwt)
 [![npm downloads](https://img.shields.io/npm/dm/apigee-auth-jwt.svg)](https://www.npmjs.com/package/apigee-auth-jwt)
@@ -14,9 +14,9 @@ A small Node.js helper with two entry points: `getToken()` returns the token str
 ## What it does
 
 - Requests an access token from Apigee's client-credentials endpoint using `client_id` and `client_secret`.
-- Caches the token in memory and serves it from the cache while it is valid.
-- Derives the cache lifetime from the endpoint's `expires_in`, with a 60-second safety margin.
-- Validates the host and the credentials before any network call.
+- Caches tokens in memory per host and credential set, and shares one in-flight request between concurrent callers.
+- Derives the cache lifetime from the endpoint's `expires_in`: 60 seconds of safety margin for normal tokens, half the lifetime for tokens under two minutes, and no caching for already-expired tokens.
+- Validates the host and the credentials before any network call, blocking loopback, private and link-local addresses (including IPv4-mapped IPv6 forms).
 - Limits token fetches per host (10 per 60 seconds) to avoid hammering the endpoint.
 - Returns either a raw token or an axios instance with the `Authorization` header pre-set.
 
@@ -60,7 +60,7 @@ main().catch((error) => {
 });
 ```
 
-Calling `getToken()` or `axiosAuth()` again in the same process reuses the cached token, so it makes no new request.
+Calling `getToken()` or `axiosAuth()` again in the same process for the same host and credentials reuses the cached token, so it makes no new request.
 
 > The axios instance created by `axiosAuth()` only carries the `Authorization` header. It is not bound to the Apigee host, so pass absolute URLs to `client.get()` / `client.post()` unless you set `baseURL` yourself.
 
@@ -71,10 +71,11 @@ Calling `getToken()` or `axiosAuth()` again in the same process reuses the cache
 Returns `Promise<string>` with the access token.
 
 1. Validates `host`, `clientId` and `clientSecret` (throws `TypeError` on invalid input).
-2. Returns the cached token if one exists.
-3. Applies the rate limit for that host.
-4. Sends a `POST` to `{host}/oauth/jwt/client_credential/accesstoken?grant_type=client_credentials`, with `client_id` and `client_secret` in a form-urlencoded body.
-5. Stores `access_token` in the cache and returns it.
+2. Computes the cache key from the trimmed host, client ID and client secret, and returns the cached token if one exists.
+3. Shares an in-flight request if another caller is already fetching a token for the same key.
+4. Applies the rate limit for that host.
+5. Sends a `POST` to `{host}/oauth/jwt/client_credential/accesstoken?grant_type=client_credentials`, with `client_id` and `client_secret` in a form-urlencoded body.
+6. Stores `access_token` in the cache when the computed TTL is positive, then returns it.
 
 ### `axiosAuth(host, clientId, clientSecret)`
 
@@ -105,15 +106,18 @@ Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken(
 getToken(host, clientId, clientSecret)
    │
    ├── validateHost / validateCredentials          (security.js)
-   ├── cache.get('access-token-apigee')            (cache.js, node-cache)
+   ├── key = sha256([host.trim(), clientId, clientSecret])
+   ├── cache.get(key)                              (cache.js, node-cache)
+   ├── share pending in-flight promise for key     (if one exists)
    ├── RateLimiter.tryConsume(host)                (10 per 60 s)
    ├── POST /oauth/jwt/client_credential/accesstoken
-   └── cache.set(token, expires_in - 60)           (fallback: 3540 s)
+   └── cache.set(key, token, ttl)                  (skipped when ttl <= 0)
 ```
 
-- **One cache entry per process.** The key is the fixed string `access-token-apigee`. The cache is not keyed by host or client ID, so a single process should talk to a single Apigee credential set.
-- **TTL.** When `expires_in` is a finite number greater than 60, the cached TTL is `expires_in - 60` seconds. Otherwise the token is cached for 3540 seconds (3600 minus the 60-second margin).
-- **Cache first, then rate limit.** A cache hit returns immediately and does not consume a rate-limit slot.
+- **One cache entry per host and credentials.** The key is `access-token-apigee:<sha256>`, where the digest covers the trimmed host, client ID and client secret. One process can talk to multiple hosts or credentials without overwriting another entry, and the raw secret is not part of the key string.
+- **TTL.** When `expires_in` is a finite number, the TTL is `floor(expires_in - min(60, ceil(expires_in / 2)))` seconds. Tokens living 120 seconds or longer get a 60-second safety margin; shorter tokens get half their lifetime; tokens whose computed TTL is zero or negative are returned but not cached. When `expires_in` is missing or non-finite, the fallback TTL is 3540 seconds (3600 minus 60).
+- **Concurrent callers share a request.** On a cold cache, concurrent calls for the same key await one HTTP request. If it fails, the pending promise is cleared so the next call can retry.
+- **Cache first, then rate limit.** A cache hit returns immediately and does not consume a rate-limit slot or reach the network.
 - **Rate limit.** Ten token fetches per host string per 60 seconds, held in a module-level `RateLimiter`. Exceeding it throws a 429 error; there is no automatic retry.
 - **Fixed endpoint.** The request path and the `grant_type` query parameter are hard-coded; the library does not accept overrides.
 
@@ -124,13 +128,15 @@ getToken(host, clientId, clientSecret)
 - non-string or blank values;
 - anything that does not parse as an absolute URL, or uses a protocol other than `http:`/`https:`;
 - URLs with `username` or `password` embedded;
-- loopback and private addresses: `localhost` and `*.localhost`, `0.0.0.0/8`, `10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `::`, `::1`, `fc00::/7` and `fe80::/10` (including IPv4-mapped forms).
+- URLs without a hostname;
+- loopback, private, CGNAT and link-local addresses: `localhost` and `*.localhost`, `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `::`, `::1`, `fc00::/7` and `fe80::/10`;
+- IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) when the embedded IPv4 address is in one of the private ranges above.
 
-One practical consequence: a local Apigee mock on `http://localhost:PORT` is rejected. Point the helper at a hostname that resolves outside those ranges.
+One practical consequence: a local Apigee mock on `http://localhost:PORT` is rejected. Validation is syntactic and the library does not resolve DNS names, so use a host that is routable outside the internal ranges.
 
 ## Security notes
 
-- The client secret is sent only in the POST body to the validated host. It is not written to disk by this library.
+- The client secret is sent only in the POST body to the validated host. It is not written to disk by this library, and the cache key stores only its SHA-256 digest.
 - Tokens live in process memory only (`node-cache`, default in-memory store). Restarting the process discards them.
 - Request errors are rebuilt as a new `Error`; the axios config, headers and request body are not copied into the thrown error.
 - The library does not mask tokens when you log them — `getToken()` returns the raw string, so treat your logs accordingly.
@@ -139,28 +145,27 @@ One practical consequence: a local Apigee mock on `http://localhost:PORT` is rej
 ## Development
 
 ```sh
-npm install
-npm test          # jest --coverage
+pnpm install --frozen-lockfile   # packageManager pins pnpm@10.34.5
+npm test                         # jest --coverage (also: pnpm test)
 npm run test:watch
 ```
 
-`jest.config.js` sets `bail: 1`, `verbose: true` and `testEnvironment: 'node'`. Tests live in `token.test.js`, `axios.test.js` and `cache.test.js`; there is no separate test file for `security.js`.
+`jest.config.js` sets `bail: 1`, `verbose: true` and `testEnvironment: 'node'`. Tests live next to each module: `token.test.js`, `axios.test.js`, `cache.test.js` and `security.test.js`. There is no enforced coverage threshold; the current suite covers the token flow, cache lifetime, axios wrapper, host/IP validation and rate-limit window.
 
 ## CI
 
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `validate.yml` | push and pull request on `master` | Shared PR validation from `juninmd/base-actions` (`reusable-validate.yml`) |
+| `validate.yml` | pull requests, push on `master` | Shared validation from `juninmd/base-actions` (`reusable-validate.yml`) |
 | `sast.yml` | push on `main`/`master`, manual | Shared SAST workflow with `fail-semgrep: false` |
-| `security.yml` | push on `master`, weekly cron | Shared security scan |
-| `dependabot-auto-merge.yml` | `pull_request_target` | Auto-merge for Dependabot PRs when all checks pass |
+| `security.yml` | push on `master`, weekly cron, manual | Shared security scan |
 
 The repository has no release or publish workflow; merging to `master` does not publish a new npm version.
 
 ## Screenshots
 
 > [!NOTE]
-> **Illustrative mockups.** The screens below were rendered from HTML with fictitious data (Playwright). They are not captures of a real installation.
+> **Illustrative mockups.** The screens below were rendered as fictitious UI mockups (not captures of a real installation).
 
 <p align="center">
   <img src="docs/readme/usage.png" alt="Token cache in practice — illustrative mockup with fictitious data" width="100%">
@@ -174,15 +179,13 @@ The repository has no release or publish workflow; merging to `master` does not 
   <sub>Token lifecycle — fictitious data.</sub>
 </p>
 
-
 ## Limitations
 
-- **Single cache slot.** Concurrent calls for different hosts or credentials in the same process overwrite each other's token.
-- **No in-flight deduplication.** Two concurrent cold calls can both reach the token endpoint before the cache is populated (bounded by the rate limiter).
-- **Fixed TTL margin.** The 60-second margin and the 3540-second fallback are constants; there is no option to configure them. If the endpoint reports `expires_in` of 60 seconds or less, the 3540-second fallback can outlive the token.
-- **No retry or backoff.** A 429 or a transient network failure is thrown to the caller.
+- **Syntactic host validation only.** The library validates the literal host and blocks private/loopback literals, but it does not resolve DNS names. A public-looking hostname that resolves to an internal address is not caught by `validateHost()`.
+- **Fixed TTL margin.** The 60-second margin, the half-lifetime rule for short tokens and the 3540-second fallback are constants; there is no option to configure them. When `expires_in` is missing or non-finite, the fallback assumes one hour.
+- **No retry or backoff.** A 429 or a transient network failure is thrown to the caller; the next call retries after the in-flight entry is cleared.
 - **Not a JWT verifier.** The library only retrieves and forwards whatever `access_token` Apigee returns; it does not decode, validate or refresh JWTs.
-- **No tests for the security helpers.** Host/IP validation and the rate limiter have no dedicated test file.
+- **Single process cache.** Tokens are in-memory per process; multiple processes do not share cache entries.
 
 ## Links
 
