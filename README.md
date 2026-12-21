@@ -158,7 +158,8 @@ npm run test:watch
 |---|---|---|
 | `validate.yml` | pull requests, push on `master` | Shared validation from `juninmd/base-actions` (`reusable-validate.yml`) |
 | `sast.yml` | push on `main`/`master`, manual | Shared SAST workflow with `fail-semgrep: false` |
-| `security.yml` | push on `master`, weekly cron, manual | Shared security scan |
+| `security.yml` | push on `master`, manual | Shared security scan |
+| `comments-scan.yml` | issue/PR/review comments, manual | Shared scan for secrets in issues, PRs and comments (`reusable-comments-scan.yml`) |
 
 The repository has no release or publish workflow; merging to `master` does not publish a new npm version.
 
