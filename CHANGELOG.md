@@ -1,0 +1,9 @@
+# Changelog
+
+## Unreleased
+
+### Breaking
+
+- `getToken()` and `axiosAuth()` now reject hosts that do not use `https:`. Plain `http:` hosts throw `TypeError: host must use the https protocol` before any request, because the `client_secret` goes in the POST body and the access token comes back in the response, both in clear text over `http:` ([#39](https://github.com/juninmd/apigee-auth-jwt/issues/39)).
+
+  **Migration:** change the host to `https://...`. There is no opt-out: internal and loopback hosts (including `localhost`) were already rejected, so `http:` had no local-testing use in this library.

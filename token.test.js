@@ -65,6 +65,13 @@ describe('getToken', () => {
     expect(cache.get(cacheKey(host, clientId, clientSecret))).toBeUndefined();
   });
 
+  it('should refuse a plain http host without sending the client secret', async () => {
+    axios.request.mockResolvedValue({ data: { access_token: 'leaked', expires_in: 3600 } });
+
+    await expect(getToken('http://example.com', clientId, clientSecret)).rejects.toThrow(TypeError);
+    expect(axios.request).not.toHaveBeenCalled();
+  });
+
   it('should request the token from the trimmed host the validation accepted', async () => {
     // validateHost trims its input; the request must use the same value, or
     // the URL join produces 'https://example.com /oauth/...' and fails to parse.

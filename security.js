@@ -133,8 +133,10 @@ function validateHost(host) {
     throw new TypeError('host must be a valid absolute URL (e.g. https://example.com)');
   }
 
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new TypeError('host must use the http or https protocol');
+  // client_secret travels in the POST body and the token comes back in the
+  // response, so plain http would expose both on the network.
+  if (url.protocol !== 'https:') {
+    throw new TypeError('host must use the https protocol');
   }
   if (url.username || url.password) {
     throw new TypeError('host must not contain embedded credentials');
