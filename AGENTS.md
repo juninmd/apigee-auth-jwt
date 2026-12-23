@@ -23,9 +23,9 @@
 - `.trivyignore`: CVE baseline for the SAST gate
 
 ## Conventions
-- Keep each file at or under 180 lines. Current maximum: `security.js` at 174.
+- Keep each file at or under 180 lines. Current maximum: `security.js` at 176.
 - Aim for 80% test coverage. The Jest config does not enforce a threshold, so check the `--coverage` report yourself.
-- Validate host and credentials before any network call.
+- Validate host and credentials before any network call. Hosts must be `https:`; plain `http:` is rejected.
 - Do not add features beyond the current need.
 - Do not commit `.env`, keys, certificates or client secrets. `.gitignore` blocks them.
 - Changes go through code review before merge.

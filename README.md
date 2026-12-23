@@ -94,7 +94,7 @@ Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken(
 | Situation | What you get |
 |---|---|
 | Empty or non-string `clientId` / `clientSecret` | `TypeError` (`clientId must be a non-empty string`, `clientSecret must be a non-empty string`) |
-| Host is not an absolute URL, is not `http`/`https`, contains embedded credentials, or has no hostname | `TypeError` |
+| Host is not an absolute URL, does not use `https`, contains embedded credentials, or has no hostname | `TypeError` (`host must use the https protocol` for `http:` and other schemes) |
 | Host points to loopback, a private network or a link-local address | `TypeError` (`host must not point to an internal or loopback address`) |
 | More than 10 token fetches for the same host inside 60 seconds | `Error` with `statusCode: 429` and message `Too many token requests. Please retry later.` |
 | The endpoint responds without a non-empty string `access_token` | `Error` with `statusCode: 502` (`Token endpoint returned an invalid response`) |
@@ -126,16 +126,17 @@ getToken(host, clientId, clientSecret)
 `validateHost()` rejects, before any request:
 
 - non-string or blank values;
-- anything that does not parse as an absolute URL, or uses a protocol other than `http:`/`https:`;
+- anything that does not parse as an absolute URL, or uses a protocol other than `https:` (plain `http:` included);
 - URLs with `username` or `password` embedded;
 - URLs without a hostname;
 - loopback, private, CGNAT and link-local addresses: `localhost` and `*.localhost`, `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `::`, `::1`, `fc00::/7` and `fe80::/10`;
 - IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) when the embedded IPv4 address is in one of the private ranges above.
 
-One practical consequence: a local Apigee mock on `http://localhost:PORT` is rejected. Validation is syntactic and the library does not resolve DNS names, so use a host that is routable outside the internal ranges.
+One practical consequence: a local Apigee mock on `http://localhost:PORT` is rejected (both for the protocol and for the loopback address); there is no opt-out for local testing. Validation is syntactic and the library does not resolve DNS names, so use a host that is routable outside the internal ranges.
 
 ## Security notes
 
+- Only `https:` hosts are accepted. The client secret travels in the POST body and the access token in the response, so a plain `http:` host would expose both to anyone on the network path; it is rejected with `TypeError` before any request.
 - The client secret is sent only in the POST body to the validated host. It is not written to disk by this library, and the cache key stores only its SHA-256 digest.
 - Tokens live in process memory only (`node-cache`, default in-memory store). Restarting the process discards them.
 - Request errors are rebuilt as a new `Error`; the axios config, headers and request body are not copied into the thrown error.

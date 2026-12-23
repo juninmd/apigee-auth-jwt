@@ -50,4 +50,10 @@ describe('axiosAuth', () => {
       }
     });
   });
+
+  it('should refuse a plain http host before asking for a token', async () => {
+    await expect(axiosAuth('http://example.com', clientId, clientSecret)).rejects.toThrow(TypeError);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(axios.create).not.toHaveBeenCalled();
+  });
 });

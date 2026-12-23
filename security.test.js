@@ -53,7 +53,7 @@ describe('isInternalAddress dotted forms', () => {
 
 describe('validateHost', () => {
   it('rejects an IPv4-mapped IPv6 loopback host (SSRF)', () => {
-    expect(() => validateHost('http://[::ffff:127.0.0.1]/')).toThrow(/internal or loopback/);
+    expect(() => validateHost('https://[::ffff:127.0.0.1]/')).toThrow(/internal or loopback/);
   });
 
   it('rejects a unique-local IPv6 host', () => {
@@ -62,6 +62,19 @@ describe('validateHost', () => {
 
   it('accepts a public https host', () => {
     expect(() => validateHost('https://example.com')).not.toThrow();
+  });
+
+  it.each([
+    'http://api.example.com',
+    'HTTP://api.example.com/',
+    ' http://8.8.8.8 ',
+  ])('rejects plain http host %s (credentials would travel in clear text)', (host) => {
+    expect(() => validateHost(host)).toThrow(TypeError);
+    expect(() => validateHost(host)).toThrow(/https/);
+  });
+
+  it.each(['ftp://example.com', 'ws://example.com', 'file:///etc/passwd'])('rejects non-https protocol %s', (host) => {
+    expect(() => validateHost(host)).toThrow('host must use the https protocol');
   });
 });
 
