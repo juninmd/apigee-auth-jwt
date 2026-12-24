@@ -13,7 +13,7 @@
 - Watch mode: `npm run test:watch`
 
 ## Structure
-- `index.js`: public API (`getToken()`, `axiosAuth()`)
+- `index.js`: public API (`getToken()`, `axiosAuth()`); `index.d.ts`: its TypeScript types, hand-written. Change both together
 - `token.js`: token request and expiry handling
 - `cache.js`: in-memory token cache (node-cache)
 - `axios.js`: axios instance with the `Authorization` header

@@ -4,6 +4,7 @@
   "description": "Generate jwt token for your apps of apigee",
   "author": "Antonio Carlos",
   "main": "index.js",
+  "types": "index.d.ts",
   "scripts": {
     "test": "jest --coverage",
     "test:watch": "jest --watch"
@@ -26,6 +27,7 @@
   "files": [
     "axios.js",
     "cache.js",
+    "index.d.ts",
     "index.js",
     "security.js",
     "token.js"
