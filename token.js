@@ -76,6 +76,9 @@ async function requestToken(host, clientId, clientSecret, key) {
     url: '/oauth/jwt/client_credential/accesstoken',
     method: 'post',
     timeout: REQUEST_TIMEOUT_MS,
+    // A redirect could bounce the client_secret POST to another host;
+    // the token endpoint must answer directly.
+    maxRedirects: 0,
     data: body,
     params: {
       grant_type: 'client_credentials'

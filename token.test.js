@@ -46,6 +46,7 @@ describe('getToken', () => {
       url: '/oauth/jwt/client_credential/accesstoken',
       method: 'post',
       timeout: 10000,
+      maxRedirects: 0,
       data: 'client_id=client-id&client_secret=client-secret',
       params: {
         grant_type: 'client_credentials'
