@@ -17,6 +17,23 @@ const DEFAULT_TTL_SECONDS = 3600;
 const REQUEST_TIMEOUT_MS = 10 * 1000;
 /** @type {Map<string, Promise<string>>} */
 const inFlight = new Map();
+const metrics = { hits: 0, misses: 0, coalesced: 0, requests: 0, failures: 0 };
+
+function resetMetrics() {
+  metrics.hits = 0;
+  metrics.misses = 0;
+  metrics.coalesced = 0;
+  metrics.requests = 0;
+  metrics.failures = 0;
+}
+
+function getMetrics() {
+  const lookups = metrics.hits + metrics.misses;
+  return {
+    ...metrics,
+    hitRate: lookups === 0 ? 0 : metrics.hits / lookups
+  };
+}
 
 // One token per host + credentials; the secret only enters the key as a hash.
 function cacheKey(host, clientId, clientSecret) {
@@ -41,13 +58,16 @@ async function getToken(host, clientId, clientSecret) {
   const accessToken = cache.get(key);
 
   if (accessToken) {
+    metrics.hits += 1;
     return accessToken;
   }
+  metrics.misses += 1;
 
   // Concurrent callers on a cold cache share one request instead of each
   // spending rate-limit budget (and the 11th failing with 429).
   const pending = inFlight.get(key);
   if (pending) {
+    metrics.coalesced += 1;
     return pending;
   }
   const request = requestToken(host, clientId, clientSecret, key);
@@ -61,6 +81,7 @@ async function getToken(host, clientId, clientSecret) {
 
 async function requestToken(host, clientId, clientSecret, key) {
   if (!tokenRateLimiter.tryConsume(host.trim())) {
+    metrics.failures += 1;
     const error = new Error('Too many token requests. Please retry later.');
     error.statusCode = 429;
     throw error;
@@ -89,14 +110,17 @@ async function requestToken(host, clientId, clientSecret, key) {
   };
 
   let data;
+  metrics.requests += 1;
   try {
     const response = await axios.request(config);
     data = response.data;
   } catch (error) {
+    metrics.failures += 1;
     throw sanitizeError(error);
   }
 
   if (!data || typeof data.access_token !== 'string' || data.access_token === '') {
+    metrics.failures += 1;
     const error = new Error('Token endpoint returned an invalid response');
     error.statusCode = 502;
     throw error;
@@ -121,3 +145,5 @@ function cacheTtl(expiresIn) {
 module.exports = getToken;
 module.exports.tokenRateLimiter = tokenRateLimiter;
 module.exports.cacheKey = cacheKey;
+module.exports.getMetrics = getMetrics;
+module.exports.resetMetrics = resetMetrics;

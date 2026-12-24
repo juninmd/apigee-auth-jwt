@@ -1,7 +1,9 @@
 const axiosAuth = require('./axios');
-const getToken = require('./token');
+const getToken = /** @type {any} */ (require('./token'));
 
 module.exports = {
   axiosAuth,
-  getToken
+  getToken,
+  getTokenMetrics: getToken.getMetrics,
+  resetTokenMetrics: getToken.resetMetrics
 };
