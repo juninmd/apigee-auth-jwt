@@ -166,4 +166,87 @@ describe('getToken', () => {
       expect(ttlSeconds()).toBe(3540);
     });
   });
+
+  describe('metrics', () => {
+    beforeEach(() => {
+      getToken.resetMetrics();
+      getToken.tokenRateLimiter.reset();
+    });
+
+    it('starts with zeroed counters and a zero hit rate', () => {
+      expect(getToken.getMetrics()).toEqual({
+        hits: 0,
+        misses: 0,
+        coalesced: 0,
+        requests: 0,
+        failures: 0,
+        hitRate: 0
+      });
+    });
+
+    it('tracks misses, network requests and cache hits', async () => {
+      axios.request.mockResolvedValue({ data: { access_token: 'tok', expires_in: 3600 } });
+
+      await getToken(host, clientId, clientSecret);
+      await getToken(host, clientId, clientSecret);
+      await getToken(host, clientId, clientSecret);
+
+      expect(getToken.getMetrics()).toEqual({
+        hits: 2,
+        misses: 1,
+        coalesced: 0,
+        requests: 1,
+        failures: 0,
+        hitRate: 2 / 3
+      });
+    });
+
+    it('counts callers coalesced onto an in-flight request', async () => {
+      let resolve;
+      axios.request.mockReturnValue(new Promise((r) => { resolve = r; }));
+
+      const calls = [1, 2, 3].map(() => getToken(host, clientId, clientSecret));
+      resolve({ data: { access_token: 'shared', expires_in: 3600 } });
+      await Promise.all(calls);
+
+      expect(getToken.getMetrics()).toMatchObject({
+        hits: 0,
+        misses: 3,
+        coalesced: 2,
+        requests: 1,
+        failures: 0,
+        hitRate: 0
+      });
+    });
+
+    it('counts request failures and invalid responses', async () => {
+      axios.request.mockRejectedValueOnce(new Error('boom'));
+      axios.request.mockResolvedValueOnce({ data: { expires_in: 3600 } });
+
+      await expect(getToken(host, clientId, clientSecret)).rejects.toThrow('boom');
+      await expect(getToken(host, clientId, clientSecret)).rejects.toThrow('invalid response');
+
+      expect(getToken.getMetrics()).toMatchObject({
+        misses: 2,
+        requests: 2,
+        failures: 2
+      });
+    });
+
+    it('resets all counters and exposes the helpers from the package entry', () => {
+      const api = require('./index');
+      expect(api.getTokenMetrics).toBe(getToken.getMetrics);
+      expect(api.resetTokenMetrics).toBe(getToken.resetMetrics);
+
+      getToken.resetMetrics();
+      expect(getToken.getMetrics()).toMatchObject({
+        hits: 0,
+        misses: 0,
+        coalesced: 0,
+        requests: 0,
+        failures: 0,
+        hitRate: 0
+      });
+    });
+  });
 });
