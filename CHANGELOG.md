@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The client returned by `axiosAuth()` renews its token: it reads the current token before each request and, on a 401, asks for a new one once and repeats the request once ([#16](https://github.com/juninmd/apigee-auth-jwt/issues/16)). A request can now also reject with a token error (429 rate limit, 502, network) when the token has to be renewed. Your own `Authorization` header is never replaced.
+
 ### Breaking
 
 - `getToken()` and `axiosAuth()` now reject hosts that do not use `https:`. Plain `http:` hosts throw `TypeError: host must use the https protocol` before any request, because the `client_secret` goes in the POST body and the access token comes back in the response, both in clear text over `http:` ([#39](https://github.com/juninmd/apigee-auth-jwt/issues/39)).
