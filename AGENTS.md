@@ -18,7 +18,7 @@
 - `token.js`: token request and expiry handling
 - `cache.js`: in-memory token cache (node-cache)
 - `axios.js`: axios instance with the `Authorization` header
-- `security.js`: host and credential validation, internal-address blocking, rate limiter, error sanitizing
+- `security.js`: host and credential validation, internal-address blocking, error sanitizing
 - `*.test.js`: Jest suites next to each module
 - `examples/token-cache.js`: demo behind the README image in `.github/assets/screenshots/`
 - `.trivyignore`: CVE baseline for the SAST gate
