@@ -27,6 +27,7 @@
     "axios.js",
     "cache.js",
     "index.js",
+    "rate-limiter.js",
     "security.js",
     "token.js"
   ],
