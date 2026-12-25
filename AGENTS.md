@@ -4,12 +4,13 @@
 
 ## Stack
 - Node.js >= 18 (CommonJS entry, `index.js`), axios, node-cache, qs
-- Tests: Jest 30 and TypeScript types in devDependencies
-- Published to npm as `apigee-auth-jwt`; `files` in `package.json` limits the package to the runtime modules
+- Tests: Jest 30
+- npm name `apigee-auth-jwt`, still on `0.0.7`, much older than this code. `files` in `package.json` limits the package to the runtime modules: a new module must be added there or the package breaks
 
 ## Commands
 - Install: `npm ci` (or `pnpm install --frozen-lockfile`)
 - Tests with coverage: `npm test` (runs `jest --coverage`)
+- Demo without an Apigee account: `node examples/token-cache.js`
 - Watch mode: `npm run test:watch`
 
 ## Structure
@@ -17,15 +18,18 @@
 - `token.js`: token request and expiry handling
 - `cache.js`: in-memory token cache (node-cache)
 - `axios.js`: axios instance with the `Authorization` header
-- `security.js`: host and credential validation, internal-address blocking
+- `security.js`: host and credential validation, internal-address blocking, rate limiter, error sanitizing
 - `*.test.js`: Jest suites next to each module
-- `docs/`: README images and `docs/tasks/`
+- `examples/token-cache.js`: demo behind the README image in `.github/assets/screenshots/`
 - `.trivyignore`: CVE baseline for the SAST gate
 
 ## Conventions
 - Keep each file at or under 180 lines. Current maximum: `security.js` at 176.
 - Aim for 80% test coverage. The Jest config does not enforce a threshold, so check the `--coverage` report yourself.
 - Validate host and credentials before any network call. Hosts must be `https:`; plain `http:` is rejected.
+- The cache key covers host, client ID and client secret. Never shorten it: `0.0.7` had a fixed key and mixed tokens of different accounts.
+- Never put a token, a secret or the axios config in an error, a log or `getTokenMetrics()`.
+- Tests stub axios. No test may reach the network.
 - Do not add features beyond the current need.
 - Do not commit `.env`, keys, certificates or client secrets. `.gitignore` blocks them.
 - Changes go through code review before merge.
@@ -33,7 +37,8 @@
 ## Gotchas
 - Two lockfiles are committed: `package-lock.json` and `pnpm-lock.yaml`. `packageManager` pins pnpm@10.34.5. Do not hand-edit either; regenerate with the package manager you use.
 - `.trivyignore` holds the known-CVE baseline. New vulnerabilities fail the SAST gate; add an entry only with a reason.
-- `docs/tasks/modernization-for-juninmd-apigee-auth-jwt.md` describes a TypeScript migration, but the source files are still `.js`. Treat it as historical, not as current state.
+- `node-cache` treats a TTL of 0 as "never expires". `token.js` skips the cache in that case.
+- A push to `master` with a `feat`, `fix` or `perf` commit creates a tag and a GitHub release (`release.yml`). It does not publish to npm.
 - CI calls reusable workflows from `juninmd/base-actions` (`validate`, `sast`).
 
 <!-- base-actions-main-policy -->

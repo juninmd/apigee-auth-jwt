@@ -1,15 +1,28 @@
+<div align="center">
+
 # apigee-auth-jwt
 
-<p align="center">
-  <img src="docs/readme/hero.png" alt="Illustrative banner for apigee-auth-jwt (mockup with fictitious data)" width="100%">
-</p>
+**Apigee access tokens for Node.js: ask as often as you want, the network is used only when the token is about to expire.**<br/>
+Client-credentials grant, in-memory cache per host and credentials, one request shared by concurrent callers.
 
-**Fetches an Apigee OAuth access token with the client-credentials grant, keeps it in memory and reuses it until it is about to expire.**
+[![npm version](https://img.shields.io/npm/v/apigee-auth-jwt.svg?style=flat-square)](https://www.npmjs.com/package/apigee-auth-jwt)
+[![npm downloads](https://img.shields.io/npm/dm/apigee-auth-jwt.svg?style=flat-square)](https://www.npmjs.com/package/apigee-auth-jwt)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-A small Node.js helper with two entry points: `getToken()` returns the token string, and `axiosAuth()` returns an axios instance that already sends `Authorization: Bearer <token>`. Tokens are cached in process memory per host and credential pair, so repeat calls hit the cache instead of the token endpoint.
+<img src=".github/assets/screenshots/home.png" alt="Terminal: five simultaneous calls make one token request, the next call takes 0.2 ms with no request, and a new token is requested after expiry" width="860" />
 
-[![npm version](https://img.shields.io/npm/v/apigee-auth-jwt.svg)](https://www.npmjs.com/package/apigee-auth-jwt)
-[![npm downloads](https://img.shields.io/npm/dm/apigee-auth-jwt.svg)](https://www.npmjs.com/package/apigee-auth-jwt)
+</div>
+
+Two entry points: `getToken()` returns the token string, and `axiosAuth()` returns an axios instance that already sends `Authorization: Bearer <token>`.
+
+The output above comes from a demo you can run without an Apigee account. The library is the real one; only the network answer is simulated:
+
+```sh
+git clone https://github.com/juninmd/apigee-auth-jwt.git
+cd apigee-auth-jwt
+npm ci
+node examples/token-cache.js
+```
 
 ## What it does
 
@@ -29,8 +42,11 @@ A small Node.js helper with two entry points: `getToken()` returns the token str
 ## Install
 
 ```sh
-npm install apigee-auth-jwt
+npm install github:juninmd/apigee-auth-jwt
 ```
+
+> [!WARNING]
+> `npm install apigee-auth-jwt` still brings `0.0.7`, which is not the code described here. That version keeps a single token per process, so a second host or credential pair gets the first one's token, and it sends the client secret to plain `http:` hosts.
 
 ## Usage
 
@@ -100,18 +116,31 @@ Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken(
 | The endpoint responds without a non-empty string `access_token` | `Error` with `statusCode: 502` (`Token endpoint returned an invalid response`) |
 | The HTTP request itself fails | A new `Error` with the original `message`, `name`, `code`, and `statusCode` when the response had a status |
 
+### `getTokenMetrics()` and `resetTokenMetrics()`
+
+Counters of this process since it started, or since the last reset. They hold numbers only, never a token or a credential.
+
+| Field | Meaning |
+|---|---|
+| `hits`, `misses` | Calls answered from the cache, and calls that were not |
+| `coalesced` | Misses that waited for a request already in flight |
+| `requests` | Requests sent to the token endpoint |
+| `failures` | Failed requests, invalid answers and calls refused by the rate limit |
+| `hitRate` | `hits / (hits + misses)`, or `0` before the first call |
+
 ## How it works
 
-```text
-getToken(host, clientId, clientSecret)
-   │
-   ├── validateHost / validateCredentials          (security.js)
-   ├── key = sha256([host.trim(), clientId, clientSecret])
-   ├── cache.get(key)                              (cache.js, node-cache)
-   ├── share pending in-flight promise for key     (if one exists)
-   ├── RateLimiter.tryConsume(host)                (10 per 60 s)
-   ├── POST /oauth/jwt/client_credential/accesstoken
-   └── cache.set(key, token, ttl)                  (skipped when ttl <= 0)
+```mermaid
+flowchart TD
+    Call["getToken(host, id, secret)"] --> Check["security.js<br/>validates host and credentials"]
+    Check --> Cache{"cache.js<br/>token still valid?"}
+    Cache -->|yes| Token["token"]
+    Cache -->|no| Flight{"request already<br/>in flight?"}
+    Flight -->|yes, wait for it| Token
+    Flight -->|no| Limit{"RateLimiter<br/>10 per 60 s"}
+    Limit -->|over the limit| E429["Error 429"]
+    Limit -->|ok| Post["POST /oauth/jwt/client_credential/accesstoken"]
+    Post -->|"stored with a safety margin"| Token
 ```
 
 - **One cache entry per host and credentials.** The key is `access-token-apigee:<sha256>`, where the digest covers the trimmed host, client ID and client secret. One process can talk to multiple hosts or credentials without overwriting another entry, and the raw secret is not part of the key string.
@@ -161,25 +190,9 @@ npm run test:watch
 | `sast.yml` | push on `main`/`master`, manual | Shared SAST workflow with `fail-semgrep: false` |
 | `security.yml` | push on `master`, manual | Shared security scan |
 | `comments-scan.yml` | issue/PR/review comments, manual | Shared scan for secrets in issues, PRs and comments (`reusable-comments-scan.yml`) |
+| `release.yml` | push on `master`, manual | Creates a tag and a GitHub release when there are `feat`, `fix`, `perf` or breaking commits since the last tag |
 
-The repository has no release or publish workflow; merging to `master` does not publish a new npm version.
-
-## Screenshots
-
-> [!NOTE]
-> **Illustrative mockups.** The screens below were rendered as fictitious UI mockups (not captures of a real installation).
-
-<p align="center">
-  <img src="docs/readme/usage.png" alt="Token cache in practice — illustrative mockup with fictitious data" width="100%">
-  <br>
-  <sub>Token cache in practice — fictitious data.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/readme/flow.png" alt="Token lifecycle — illustrative mockup with fictitious data" width="100%">
-  <br>
-  <sub>Token lifecycle — fictitious data.</sub>
-</p>
+Nothing here publishes to npm, where the version is still `0.0.7`.
 
 ## Limitations
 
@@ -197,4 +210,4 @@ The repository has no release or publish workflow; merging to `master` does not 
 
 ## License
 
-`package.json` declares MIT, but the repository has **no `LICENSE` file**.
+[MIT](LICENSE).
