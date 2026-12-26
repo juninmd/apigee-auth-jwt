@@ -60,6 +60,20 @@ main().catch((error) => {
 });
 ```
 
+In TypeScript, the types ship with the package:
+
+```ts
+import { axiosAuth, type ApigeeAuthError } from 'apigee-auth-jwt';
+
+try {
+  const client = await axiosAuth(host, clientId, clientSecret); // AxiosInstance
+} catch (error) {
+  if ((error as ApigeeAuthError).statusCode === 429) {
+    // local rate limit: more than 10 token requests in a minute
+  }
+}
+```
+
 Calling `getToken()` or `axiosAuth()` again in the same process for the same host and credentials reuses the cached token, so it makes no new request.
 
 > The axios instance created by `axiosAuth()` only carries the `Authorization` header. It is not bound to the Apigee host, so pass absolute URLs to `client.get()` / `client.post()` unless you set `baseURL` yourself.
@@ -151,7 +165,7 @@ npm test                         # jest --coverage (also: pnpm test)
 npm run test:watch
 ```
 
-`jest.config.js` sets `bail: 1`, `verbose: true` and `testEnvironment: 'node'`. Tests live next to each module: `token.test.js`, `axios.test.js`, `cache.test.js` and `security.test.js`. There is no enforced coverage threshold; the current suite covers the token flow, cache lifetime, axios wrapper, host/IP validation and rate-limit window.
+`jest.config.js` sets `bail: 1`, `verbose: true` and `testEnvironment: 'node'`. Tests live next to each module: `token.test.js`, `axios.test.js`, `cache.test.js` and `security.test.js`. `types.test.js` compiles a consumer against `index.d.ts` and checks the declared functions against the exported ones. There is no enforced coverage threshold; the current suite covers the token flow, cache lifetime, axios wrapper, host/IP validation and rate-limit window.
 
 ## CI
 
