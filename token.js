@@ -63,8 +63,30 @@ async function getToken(host, clientId, clientSecret) {
   }
   metrics.misses += 1;
 
-  // Concurrent callers on a cold cache share one request instead of each
-  // spending rate-limit budget (and the 11th failing with 429).
+  return fetchToken(host, clientId, clientSecret, key);
+}
+
+/**
+ * Token to use after `rejectedToken` got a 401. The cached entry is replaced only when a new token
+ * arrives, so a failed renewal does not leave the other callers without one.
+ * @param {String} host
+ * @param {String} clientId
+ * @param {String} clientSecret
+ * @param {String} rejectedToken
+ * @returns {Promise<string>}
+ */
+async function renewToken(host, clientId, clientSecret, rejectedToken) {
+  const key = cacheKey(host, clientId, clientSecret);
+  const cached = cache.get(key);
+  if (cached && cached !== rejectedToken) {
+    return cached; // someone else already renewed it
+  }
+  return fetchToken(host, clientId, clientSecret, key);
+}
+
+// Concurrent callers share one request instead of each spending
+// rate-limit budget (and the 11th failing with 429).
+async function fetchToken(host, clientId, clientSecret, key) {
   const pending = inFlight.get(key);
   if (pending) {
     metrics.coalesced += 1;
@@ -148,3 +170,4 @@ module.exports.tokenRateLimiter = tokenRateLimiter;
 module.exports.cacheKey = cacheKey;
 module.exports.getMetrics = getMetrics;
 module.exports.resetMetrics = resetMetrics;
+module.exports.renewToken = renewToken;

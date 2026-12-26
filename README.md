@@ -31,7 +31,7 @@ node examples/token-cache.js
 - Derives the cache lifetime from the endpoint's `expires_in`: 60 seconds of safety margin for normal tokens, half the lifetime for tokens under two minutes, and no caching for already-expired tokens.
 - Validates the host and the credentials before any network call, blocking loopback, private and link-local addresses (including IPv4-mapped IPv6 forms).
 - Limits token fetches per host (10 per 60 seconds) to avoid hammering the endpoint.
-- Returns either a raw token or an axios instance with the `Authorization` header pre-set.
+- Returns either a raw token or an axios instance that sends the `Authorization` header and renews the token by itself.
 
 ## Requirements
 
@@ -95,15 +95,11 @@ Returns `Promise<string>` with the access token.
 
 ### `axiosAuth(host, clientId, clientSecret)`
 
-Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken()`, and creates an instance with:
+Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken()`, and creates an instance that keeps the `Authorization: Bearer <token>` header valid for as long as you hold it:
 
-```js
-{
-  headers: {
-    Authorization: `Bearer ${accessToken}`
-  }
-}
-```
+- **Before each request** it takes the current token from the cache. When the cached one has expired, a new one is requested, so a request can now also fail with the token errors listed below.
+- **On a 401** it asks for a new token once and repeats the request once. If the API refuses the new token too, or the renewal fails, you get the 401 and the client stops renewing for that token.
+- **It stays out of the way** when you set your own `Authorization` (per request or in `client.defaults`), and it never repeats a stream upload, because the body is already consumed.
 
 ### Errors
 
@@ -147,7 +143,7 @@ flowchart TD
 - **TTL.** When `expires_in` is a finite number, the TTL is `floor(expires_in - min(60, ceil(expires_in / 2)))` seconds. Tokens living 120 seconds or longer get a 60-second safety margin; shorter tokens get half their lifetime; tokens whose computed TTL is zero or negative are returned but not cached. When `expires_in` is missing or non-finite, the fallback TTL is 3540 seconds (3600 minus 60).
 - **Concurrent callers share a request.** On a cold cache, concurrent calls for the same key await one HTTP request. If it fails, the pending promise is cleared so the next call can retry.
 - **Cache first, then rate limit.** A cache hit returns immediately and does not consume a rate-limit slot or reach the network.
-- **Rate limit.** Ten token fetches per host string per 60 seconds, held in a module-level `RateLimiter`. Exceeding it throws a 429 error; there is no automatic retry.
+- **Rate limit.** Ten token fetches per host string per 60 seconds, held in a module-level `RateLimiter`. Exceeding it throws a 429 error; there is no automatic retry of the token request.
 - **Fixed endpoint.** The request path and the `grant_type` query parameter are hard-coded; the library does not accept overrides.
 
 ## Host validation
