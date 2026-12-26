@@ -84,6 +84,7 @@ async function requestToken(host, clientId, clientSecret, key) {
     metrics.failures += 1;
     const error = new Error('Too many token requests. Please retry later.');
     error.statusCode = 429;
+    error.retryAfterMs = tokenRateLimiter.retryAfterMs(host.trim());
     throw error;
   }
 

@@ -91,7 +91,7 @@ describe('getToken', () => {
       await expect(getToken(host, clientId, clientSecret)).rejects.toThrow('boom');
     }
     await expect(getToken(`  ${host}  `, clientId, clientSecret))
-      .rejects.toMatchObject({ statusCode: 429 });
+      .rejects.toMatchObject({ statusCode: 429, retryAfterMs: expect.any(Number) });
     expect(axios.request).toHaveBeenCalledTimes(10);
     getToken.tokenRateLimiter.reset();
   });

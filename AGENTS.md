@@ -15,6 +15,7 @@
 ## Structure
 - `index.js`: public API (`getToken()`, `axiosAuth()`)
 - `token.js`: token request and expiry handling
+- `rate-limiter.js`: token requests per host
 - `cache.js`: in-memory token cache (node-cache)
 - `axios.js`: axios instance with the `Authorization` header
 - `security.js`: host and credential validation, internal-address blocking
@@ -23,7 +24,7 @@
 - `.trivyignore`: CVE baseline for the SAST gate
 
 ## Conventions
-- Keep each file at or under 180 lines. Current maximum: `security.js` at 176.
+- Keep each file at or under 180 lines. Current maximum: `token.js`.
 - Aim for 80% test coverage. The Jest config does not enforce a threshold, so check the `--coverage` report yourself.
 - Validate host and credentials before any network call. Hosts must be `https:`; plain `http:` is rejected.
 - Do not add features beyond the current need.

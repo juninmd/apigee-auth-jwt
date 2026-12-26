@@ -96,7 +96,7 @@ Returns `Promise<AxiosInstance>`. It validates the same inputs, calls `getToken(
 | Empty or non-string `clientId` / `clientSecret` | `TypeError` (`clientId must be a non-empty string`, `clientSecret must be a non-empty string`) |
 | Host is not an absolute URL, does not use `https`, contains embedded credentials, or has no hostname | `TypeError` (`host must use the https protocol` for `http:` and other schemes) |
 | Host points to loopback, a private network or a link-local address | `TypeError` (`host must not point to an internal or loopback address`) |
-| More than 10 token fetches for the same host inside 60 seconds | `Error` with `statusCode: 429` and message `Too many token requests. Please retry later.` |
+| More than 10 token fetches for the same host inside 60 seconds | `Error` with `statusCode: 429`, message `Too many token requests. Please retry later.` and `retryAfterMs`, the time until the next request is allowed |
 | The endpoint responds without a non-empty string `access_token` | `Error` with `statusCode: 502` (`Token endpoint returned an invalid response`) |
 | The HTTP request itself fails | A new `Error` with the original `message`, `name`, `code`, and `statusCode` when the response had a status |
 
