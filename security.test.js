@@ -24,6 +24,14 @@ describe('isInternalAddress', () => {
     'http://[::127.0.0.1]/',
     'http://[::ffff:0:127.0.0.1]/',
     'http://[64:ff9b::127.0.0.1]/',
+    'http://198.18.0.1/',
+    'http://198.19.255.1/',
+    'http://224.0.0.1/',
+    'http://240.0.0.1/',
+    'http://255.255.255.255/',
+    'http://[ff02::1]/',
+    'http://[2001:db8::1]/',
+    'http://[::ffff:198.18.0.1]/',
   ])('flags %s as internal', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(true);
   });
@@ -36,6 +44,9 @@ describe('isInternalAddress', () => {
     'http://[fec0::1]/',
     'http://[::ffff:8.8.8.8]/',
     'http://[64:ff9b::8.8.8.8]/',
+    'http://198.20.0.1/',
+    'http://223.255.255.1/',
+    'http://[2001:db9::1]/',
   ])('allows %s', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(false);
   });
