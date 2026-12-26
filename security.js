@@ -77,8 +77,14 @@ function isInternalAddress(hostname) {
       return true;
     }
     const first = groups[0];
-    // fc00::/7 (unique local) and fe80::/10 (link-local)
-    if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80) {
+    // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast),
+    // 2001:db8::/32 (documentation)
+    if (
+      (first & 0xfe00) === 0xfc00 ||
+      (first & 0xffc0) === 0xfe80 ||
+      (first & 0xff00) === 0xff00 ||
+      (first === 0x2001 && groups[1] === 0x0db8)
+    ) {
       return true;
     }
     const ipv4 = embeddedIPv4(groups);
