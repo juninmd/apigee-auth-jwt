@@ -1,5 +1,5 @@
 // @ts-check
-const { isInternalAddress, validateHost, RateLimiter } = require('./security');
+const { isInternalAddress, validateHost } = require('./security');
 
 const hostnameOf = (url) => new URL(url).hostname;
 
@@ -24,6 +24,14 @@ describe('isInternalAddress', () => {
     'http://[::127.0.0.1]/',
     'http://[::ffff:0:127.0.0.1]/',
     'http://[64:ff9b::127.0.0.1]/',
+    'http://198.18.0.1/',
+    'http://198.19.255.1/',
+    'http://224.0.0.1/',
+    'http://240.0.0.1/',
+    'http://255.255.255.255/',
+    'http://[ff02::1]/',
+    'http://[2001:db8::1]/',
+    'http://[::ffff:198.18.0.1]/',
   ])('flags %s as internal', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(true);
   });
@@ -36,6 +44,9 @@ describe('isInternalAddress', () => {
     'http://[fec0::1]/',
     'http://[::ffff:8.8.8.8]/',
     'http://[64:ff9b::8.8.8.8]/',
+    'http://198.20.0.1/',
+    'http://223.255.255.1/',
+    'http://[2001:db9::1]/',
   ])('allows %s', (url) => {
     expect(isInternalAddress(hostnameOf(url))).toBe(false);
   });
@@ -75,20 +86,5 @@ describe('validateHost', () => {
 
   it.each(['ftp://example.com', 'ws://example.com', 'file:///etc/passwd'])('rejects non-https protocol %s', (host) => {
     expect(() => validateHost(host)).toThrow('host must use the https protocol');
-  });
-});
-
-describe('RateLimiter window', () => {
-  afterEach(() => jest.restoreAllMocks());
-
-  it('allows requests again as soon as the window has elapsed', () => {
-    let now = 1000;
-    jest.spyOn(Date, 'now').mockImplementation(() => now);
-    const limiter = new RateLimiter({ maxRequests: 1, windowMs: 100 });
-
-    expect(limiter.tryConsume('h')).toBe(true);
-    expect(limiter.tryConsume('h')).toBe(false);
-    now += 100;
-    expect(limiter.tryConsume('h')).toBe(true);
   });
 });

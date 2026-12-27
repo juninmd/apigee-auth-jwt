@@ -26,7 +26,7 @@ function compile(source) {
 describe('index.d.ts', () => {
   it('types the public API and rejects wrong calls', () => {
     const result = compile(`
-      import { axiosAuth, getToken, type ApigeeAuthError } from 'apigee-auth-jwt';
+      import { axiosAuth, getToken, getTokenMetrics, resetTokenMetrics, type ApigeeAuthError } from 'apigee-auth-jwt';
       export async function run(): Promise<number> {
         const token: string = await getToken('https://x.example.com', 'id', 'secret');
         const client = await axiosAuth('https://x.example.com', 'id', 'secret');
@@ -35,9 +35,13 @@ describe('index.d.ts', () => {
         await getToken('https://x.example.com', 'id');
         // @ts-expect-error the token is a string, not an object
         (await getToken('https://x.example.com', 'id', 'secret')).access_token;
-        return status;
+        resetTokenMetrics();
+        const hitRate: number = getTokenMetrics().hitRate;
+        // @ts-expect-error there is no such counter
+        getTokenMetrics().errors;
+        return status + hitRate;
       }
-      export const isRateLimited = (error: ApigeeAuthError) => error.statusCode === 429;
+      export const waitMs = (error: ApigeeAuthError): number => (error.statusCode === 429 ? error.retryAfterMs ?? 0 : 0);
     `);
     expect(result.output).toBe('');
     expect(result.ok).toBe(true);

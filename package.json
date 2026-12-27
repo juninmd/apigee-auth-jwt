@@ -29,6 +29,7 @@
     "cache.js",
     "index.d.ts",
     "index.js",
+    "rate-limiter.js",
     "security.js",
     "token.js"
   ],

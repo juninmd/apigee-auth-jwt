@@ -1,34 +1,7 @@
 // @ts-check
 const net = require('net');
 
-const DEFAULT_MAX_REQUESTS = 10;
-const DEFAULT_WINDOW_MS = 60 * 1000;
-
-class RateLimiter {
-  constructor(options = {}) {
-    this.maxRequests = options.maxRequests || DEFAULT_MAX_REQUESTS;
-    this.windowMs = options.windowMs || DEFAULT_WINDOW_MS;
-    this.hits = new Map();
-  }
-
-  tryConsume(key) {
-    const now = Date.now();
-    const entry = this.hits.get(key);
-    if (!entry || now >= entry.resetAt) {
-      this.hits.set(key, { count: 1, resetAt: now + this.windowMs });
-      return true;
-    }
-    if (entry.count >= this.maxRequests) {
-      return false;
-    }
-    entry.count += 1;
-    return true;
-  }
-
-  reset() {
-    this.hits.clear();
-  }
-}
+const { RateLimiter, DEFAULT_MAX_REQUESTS, DEFAULT_WINDOW_MS } = require('./rate-limiter');
 
 function isPrivateIPv4(ip) {
   const parts = ip.split('.').map(Number);
@@ -42,7 +15,9 @@ function isPrivateIPv4(ip) {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168);
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) || // 198.18.0.0/15 benchmarking
+    a >= 224; // 224.0.0.0/4 multicast, 240.0.0.0/4 reserved, broadcast
 }
 
 function splitIPv6Part(part) {
@@ -102,8 +77,14 @@ function isInternalAddress(hostname) {
       return true;
     }
     const first = groups[0];
-    // fc00::/7 (unique local) and fe80::/10 (link-local)
-    if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80) {
+    // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast),
+    // 2001:db8::/32 (documentation)
+    if (
+      (first & 0xfe00) === 0xfc00 ||
+      (first & 0xffc0) === 0xfe80 ||
+      (first & 0xff00) === 0xff00 ||
+      (first === 0x2001 && groups[1] === 0x0db8)
+    ) {
       return true;
     }
     const ipv4 = embeddedIPv4(groups);
