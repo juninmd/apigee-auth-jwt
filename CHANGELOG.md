@@ -4,6 +4,7 @@
 
 ### Added
 
+- TypeScript definitions (`index.d.ts`) for `getToken()`, `axiosAuth()`, the token metrics and the errors they throw ([#19](https://github.com/juninmd/apigee-auth-jwt/issues/19)).
 - The client returned by `axiosAuth()` renews its token: it reads the current token before each request and, on a 401, asks for a new one once and repeats the request once ([#16](https://github.com/juninmd/apigee-auth-jwt/issues/16)). A request can now also reject with a token error (429 rate limit, 502, network) when the token has to be renewed. Your own `Authorization` header is never replaced.
 
 ### Breaking
